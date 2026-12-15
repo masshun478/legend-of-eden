@@ -114,7 +114,9 @@ function updateCombatEffects(delta){
 }
 function animate(){
   requestAnimationFrame(animate);
-  const delta=Math.min(clock.getDelta(),.05);\n  const t=clock.elapsedTime;\n  updateCombatEffects(delta);
+  const delta=Math.min(clock.getDelta(),.05);
+  const t=clock.elapsedTime;
+  updateCombatEffects(delta);
   if(crystal){crystal.rotation.y=t*.18;crystal.position.y=1.1+Math.sin(t*.7)*.16;}
   if(heroActor){const lunge=Math.max(0,1-Math.abs(t-(heroActionEnd-.22))/.22);heroActor.position.set(-2.15+lunge*.62,-1.05+Math.sin(t*1.7)*.035+lunge*.12,1.3);heroActor.rotation.set(0,Math.sin(t*.7)*.035,-lunge*.28);}
   if(enemyActor){const strike=Math.max(0,1-Math.abs(t-(enemyActionEnd-.2))/.2);enemyActor.position.set(2.15-strike*.42,-1.05+Math.sin(t*1.25+1)*.055+strike*.08,-.55);enemyActor.rotation.set(0,Math.sin(t*.55)*.08,strike*.2);}
