@@ -1,0 +1,103 @@
+import * as THREE from 'three';
+import './style.css';
+
+const canvas = document.querySelector('#world');
+const content = document.querySelector('#content');
+let scene, camera, renderer, clock, stars = [], motes = [], crystal;
+let state = { page:'title', hp:120, maxHp:120, mp:48, maxMp:48, potions:3, turn:0, enemyHp:95, enemyMaxHp:95, summonReady:true };
+let audioContext;
+
+function initWorld(){
+  scene = new THREE.Scene();
+  scene.background = new THREE.Color(0x071322);
+  scene.fog = new THREE.FogExp2(0x071322,0.027);
+  camera = new THREE.PerspectiveCamera(52,innerWidth/innerHeight,.1,180);
+  camera.position.set(0,4.5,12);
+  renderer = new THREE.WebGLRenderer({canvas,antialias:true,alpha:false,powerPreference:'high-performance'});
+  renderer.setPixelRatio(Math.min(devicePixelRatio,1.7));
+  renderer.setSize(innerWidth,innerHeight,false);
+  renderer.toneMapping = THREE.ACESFilmicToneMapping;
+  renderer.toneMappingExposure = 1.25;
+  scene.add(new THREE.HemisphereLight(0x9bc9e8,0x182335,1.7));
+  const key = new THREE.DirectionalLight(0xffdfaa,2.5); key.position.set(-5,9,5); scene.add(key);
+  const glow = new THREE.PointLight(0x4eb9e5,18,32); glow.position.set(0,3,-4); scene.add(glow);
+  const floor = new THREE.Mesh(new THREE.CircleGeometry(28,64),new THREE.MeshStandardMaterial({color:0x102b35,roughness:.94,metalness:.05}));
+  floor.rotation.x=-Math.PI/2; floor.position.y=-1.7; scene.add(floor);
+  const platform = new THREE.Mesh(new THREE.CylinderGeometry(4.2,5.1,.55,8),new THREE.MeshStandardMaterial({color:0x263c4a,metalness:.65,roughness:.4}));
+  platform.position.set(0,-1.35,-3); scene.add(platform);
+  const ring = new THREE.Mesh(new THREE.TorusGeometry(3.4,.045,8,90),new THREE.MeshBasicMaterial({color:0xd9bb79}));
+  ring.rotation.x=Math.PI/2; ring.position.set(0,-1.05,-3); scene.add(ring);
+  crystal = new THREE.Group(); crystal.position.set(0,1.1,-3);
+  const gem = new THREE.Mesh(new THREE.OctahedronGeometry(1.05,0),new THREE.MeshPhysicalMaterial({color:0x83d8ed,metalness:.35,roughness:.12,transmission:.25,transparent:true,opacity:.9,emissive:0x155a78,emissiveIntensity:.8}));
+  gem.scale.set(.72,1.5,.72); crystal.add(gem);
+  const halo = new THREE.Mesh(new THREE.TorusGeometry(1.65,.025,8,90),new THREE.MeshBasicMaterial({color:0xe5d29a})); halo.rotation.x=1.15; crystal.add(halo);
+  scene.add(crystal);
+  for(let i=0;i<150;i++){
+    const geo=new THREE.SphereGeometry(.018+Math.random()*.025,6,6);
+    const mat=new THREE.MeshBasicMaterial({color:i%4===0?0xffd98e:0x8edcf0,transparent:true,opacity:.35+Math.random()*.55});
+    const p=new THREE.Mesh(geo,mat); p.position.set((Math.random()-.5)*32,Math.random()*13-2,(Math.random()-.5)*32-4);
+    p.userData={speed:.15+Math.random()*.45,phase:Math.random()*6.28}; scene.add(p); motes.push(p);
+  }
+  for(let i=0;i<70;i++){
+    const a=new THREE.Mesh(new THREE.ConeGeometry(.5+Math.random()*.8,3+Math.random()*4,5),new THREE.MeshStandardMaterial({color:0x102c32,roughness:1}));
+    a.position.set((Math.random()-.5)*34,-.1,-8-Math.random()*23); a.rotation.z=(Math.random()-.5)*.18; scene.add(a);
+  }
+  clock=new THREE.Clock();
+  animate();
+}
+function animate(){
+  requestAnimationFrame(animate);
+  const t=clock.getElapsedTime();
+  if(crystal){crystal.rotation.y=t*.18;crystal.position.y=1.1+Math.sin(t*.7)*.16;}
+  motes.forEach(p=>{p.position.y+=Math.sin(t*p.userData.speed+p.userData.phase)*.0018;p.position.x+=Math.sin(t*.18+p.userData.phase)*.001;});
+  camera.position.x=Math.sin(t*.12)*.22;
+  camera.lookAt(0,.4,-2.2);
+  renderer.render(scene,camera);
+}
+addEventListener('resize',()=>{if(!camera||!renderer)return;camera.aspect=innerWidth/innerHeight;camera.updateProjectionMatrix();renderer.setPixelRatio(Math.min(devicePixelRatio,1.7));renderer.setSize(innerWidth,innerHeight,false);});
+
+function playTone(freq=440,duration=.12,type='sine'){
+  try{audioContext??=new (window.AudioContext||window.webkitAudioContext)();const o=audioContext.createOscillator(),g=audioContext.createGain();o.type=type;o.frequency.value=freq;g.gain.setValueAtTime(.045,audioContext.currentTime);g.gain.exponentialRampToValueAtTime(.001,audioContext.currentTime+duration);o.connect(g);g.connect(audioContext.destination);o.start();o.stop(audioContext.currentTime+duration);}catch{}
+}
+function button(label,action,primary=false){return `<button class="btn ${primary?'primary':''}" data-action="${action}">${label}</button>`;}
+function render(){
+  if(state.page==='title') content.innerHTML=`
+    <div class="eyebrow">THE WORLD BEYOND THE STARS</div>
+    <h1 class="logo">LEGEND<br>OF EDEN</h1>
+    <div class="subtitle">レジェンド オブ エデン</div><div class="ornament">✧ ── ✦ ── ✧</div>
+    <p class="lead">空に浮かぶ聖域エデン。<br>失われた光を求め、運命を越える旅が始まる。</p>
+    <div class="actions">${button('冒険を始める','start',true)}${button('世界観・操作について','about')}</div>`;
+  if(state.page==='about') content.innerHTML=`<section class="panel"><h2>THE FIRST LIGHT</h2><p>これは、まだ名もない旅人が星々の記憶をたどる物語。世界樹の光が弱まり、空に浮かぶ島々は静かに闇へ沈み始めている。</p><p>画面のボタンをタップして探索と戦闘を進めます。戦闘はターン制。魔法や召喚はMPを消費します。</p>${button('タイトルへ戻る','title')}</section>`;
+  if(state.page==='field') content.innerHTML=`
+    <div class="eyebrow">CHAPTER 01 · THE CRYSTAL SANCTUARY</div><h1 class="logo" style="font-size:34px">星降る聖域</h1>
+    <p class="lead">世界樹の根元に、かすかな魔力の揺らぎを感じる。</p>
+    <section class="panel"><span class="tag">旅人 · LV. 1</span><div class="stats"><div class="stat">HP<b>${state.hp}/${state.maxHp}</b></div><div class="stat">MP<b>${state.mp}/${state.maxMp}</b></div><div class="stat">所持品<b>薬草 ${state.potions}</b></div></div><p>青白い結晶の向こうから、魔物の気配が近づいてくる。</p><div class="actions">${button('周囲を探索する','battle',true)}${button('休息する','rest')}${button('タイトル画面へ','title')}</div></section>`;
+  if(state.page==='battle') content.innerHTML=`
+    <div class="eyebrow">ENCOUNTER · TURN ${state.turn+1}</div><h1 class="logo" style="font-size:32px">蒼影の守護獣</h1><p class="lead">結晶を守る魔獣が立ちはだかった！</p>
+    <section class="panel"><span class="tag">ENEMY · CRYSTAL WARDEN</span><p>敵 HP　${Math.max(0,state.enemyHp)} / ${state.enemyMaxHp}</p><div class="bar"><i style="width:${Math.max(0,state.enemyHp)/state.enemyMaxHp*100}%"></i></div><p>旅人 HP　${state.hp} / ${state.maxHp}</p><div class="bar"><i style="width:${state.hp/state.maxHp*100}%"></i></div><div id="battle-message" class="message">行動を選択してください。</div><div class="battle-actions">${button('攻撃','attack',true)}${button('星光魔法 · MP 8','magic')}${button('召喚 · MP 20','summon')}${button('薬草を使う','potion')}</div></section>`;
+  if(state.page==='victory') content.innerHTML=`<section class="panel"><div class="eyebrow">VICTORY</div><h1 class="logo" style="font-size:38px">勝利</h1><p>守護獣は光の粒となって消えた。結晶に新たな輝きが戻る。</p><div class="stats"><div class="stat">獲得経験値<b>120 EXP</b></div><div class="stat">報酬<b>星晶石 ×3</b></div><div class="stat">回復<b>全快</b></div></div>${button('探索を続ける','continue',true)}</section>`;
+}
+function setMessage(msg){const el=document.querySelector('#battle-message');if(el)el.textContent=msg;}
+function enemyTurn(){
+  if(state.enemyHp<=0)return;
+  const damage=8+Math.floor(Math.random()*8);state.hp=Math.max(0,state.hp-damage);
+  setMessage(`蒼影の守護獣の反撃！ ${damage} ダメージ。`);
+  if(state.hp===0){setTimeout(()=>{state.hp=state.maxHp;state.mp=state.maxMp;state.page='field';render();},900);return;}
+  renderBars();
+}
+function renderBars(){const p=document.querySelectorAll('.panel p');if(p.length>1){p[0].textContent=`敵 HP　${Math.max(0,state.enemyHp)} / ${state.enemyMaxHp}`;p[1].textContent=`旅人 HP　${state.hp} / ${state.maxHp}`;}const bars=document.querySelectorAll('.bar i');if(bars[0])bars[0].style.width=Math.max(0,state.enemyHp)/state.enemyMaxHp*100+'%';if(bars[1])bars[1].style.width=state.hp/state.maxHp*100+'%';}
+function finishTurn(damage,message){state.enemyHp=Math.max(0,state.enemyHp-damage);state.turn++;playTone(260+damage*3,.16,'triangle');if(state.enemyHp===0){state.page='victory';state.hp=state.maxHp;state.mp=state.maxMp;render();return;}setMessage(message);renderBars();setTimeout(enemyTurn,650);}
+content.addEventListener('click',e=>{const b=e.target.closest('[data-action]');if(!b)return;const a=b.dataset.action;playTone(520,.07);
+  if(a==='title'){state.page='title';render();}
+  if(a==='about'){state.page='about';render();}
+  if(a==='start'){state.page='field';render();}
+  if(a==='battle'){state.enemyHp=state.enemyMaxHp;state.turn=0;state.page='battle';render();}
+  if(a==='rest'){state.hp=state.maxHp;state.mp=state.maxMp;render();}
+  if(a==='attack'&&state.page==='battle')finishTurn(18+Math.floor(Math.random()*9),'旅人の剣撃！ 敵にダメージを与えた。');
+  if(a==='magic'&&state.page==='battle'){if(state.mp<8){setMessage('MPが足りない！');return;}state.mp-=8;finishTurn(31+Math.floor(Math.random()*12),'星光魔法が敵を貫いた！');}
+  if(a==='summon'&&state.page==='battle'){if(state.mp<20||!state.summonReady){setMessage('召喚できない。MPを確認してください。');return;}state.mp-=20;state.summonReady=false;finishTurn(58,'召喚獣《天晶のルミナ》が降臨！ 光の奔流が敵を包む！');}
+  if(a==='potion'&&state.page==='battle'){if(!state.potions){setMessage('薬草を持っていない！');return;}state.potions--;state.hp=Math.min(state.maxHp,state.hp+45);setMessage('薬草を使った。HPが回復した。');renderBars();setTimeout(enemyTurn,650);}
+  if(a==='continue'){state.summonReady=true;state.potions=Math.min(5,state.potions+1);state.page='field';render();}
+});
+initWorld();
+render();
