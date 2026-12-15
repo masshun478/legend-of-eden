@@ -4,7 +4,7 @@ import './style.css';
 const canvas = document.querySelector('#world');
 const content = document.querySelector('#content');
 let scene, camera, renderer, clock, stars = [], motes = [], crystal;
-let heroActor, enemyActor, actorTime = 0;
+let heroActor, enemyActor, actorTime = 0, heroActionEnd = 0, enemyActionEnd = 0, combatLight;
 let state = { page:'title', hp:120, maxHp:120, mp:48, maxMp:48, potions:3, turn:0, enemyHp:95, enemyMaxHp:95, summonReady:true };
 let audioContext;
 
@@ -22,6 +22,7 @@ function initWorld(){
   scene.add(new THREE.HemisphereLight(0x9bc9e8,0x182335,1.7));
   const key = new THREE.DirectionalLight(0xffdfaa,2.5); key.position.set(-5,9,5); scene.add(key);
   const glow = new THREE.PointLight(0x4eb9e5,18,32); glow.position.set(0,3,-4); scene.add(glow);
+  combatLight = new THREE.PointLight(0x8edfff,0,8); combatLight.position.set(0,1,1); scene.add(combatLight);
   const floor = new THREE.Mesh(new THREE.CircleGeometry(28,64),new THREE.MeshStandardMaterial({color:0x102b35,roughness:.94,metalness:.05}));
   floor.rotation.x=-Math.PI/2; floor.position.y=-1.7; scene.add(floor);
   const platform = new THREE.Mesh(new THREE.CylinderGeometry(4.2,5.1,.55,8),new THREE.MeshStandardMaterial({color:0x263c4a,metalness:.65,roughness:.4}));
@@ -90,8 +91,9 @@ function animate(){
   requestAnimationFrame(animate);
   const t=clock.getElapsedTime();
   if(crystal){crystal.rotation.y=t*.18;crystal.position.y=1.1+Math.sin(t*.7)*.16;}
-  if(heroActor){heroActor.position.y=-1.05+Math.sin(t*1.7)*.035;heroActor.rotation.y=Math.sin(t*.7)*.035;}
-  if(enemyActor){enemyActor.position.y=-1.05+Math.sin(t*1.25+1)*.055;enemyActor.rotation.y=Math.sin(t*.55)*.08;}
+  if(heroActor){const lunge=Math.max(0,1-Math.abs(t-(heroActionEnd-.22))/.22);heroActor.position.set(-2.15+lunge*.62,-1.05+Math.sin(t*1.7)*.035+lunge*.12,1.3);heroActor.rotation.set(0,Math.sin(t*.7)*.035,-lunge*.28);}
+  if(enemyActor){const strike=Math.max(0,1-Math.abs(t-(enemyActionEnd-.2))/.2);enemyActor.position.set(2.15-strike*.42,-1.05+Math.sin(t*1.25+1)*.055+strike*.08,-.55);enemyActor.rotation.set(0,Math.sin(t*.55)*.08,strike*.2);}
+  if(combatLight){const pulse=Math.max(0,1-(t-Math.max(heroActionEnd,enemyActionEnd))/.42);combatLight.intensity=Math.max(0,pulse)*9;}
   motes.forEach(p=>{p.position.y+=Math.sin(t*p.userData.speed+p.userData.phase)*.0018;p.position.x+=Math.sin(t*.18+p.userData.phase)*.001;});
   camera.position.x=Math.sin(t*.12)*.22;
   camera.lookAt(0,.4,-2.2);
@@ -124,13 +126,14 @@ function render(){
 function setMessage(msg){const el=document.querySelector('#battle-message');if(el)el.textContent=msg;}
 function enemyTurn(){
   if(state.enemyHp<=0)return;
+  enemyActionEnd=clock.getElapsedTime()+.42;
   const damage=8+Math.floor(Math.random()*8);state.hp=Math.max(0,state.hp-damage);
   setMessage(`蒼影の守護獣の反撃！ ${damage} ダメージ。`);
   if(state.hp===0){setTimeout(()=>{state.hp=state.maxHp;state.mp=state.maxMp;state.page='field';render();},900);return;}
   renderBars();
 }
 function renderBars(){const p=document.querySelectorAll('.panel p');if(p.length>1){p[0].textContent=`敵 HP　${Math.max(0,state.enemyHp)} / ${state.enemyMaxHp}`;p[1].textContent=`旅人 HP　${state.hp} / ${state.maxHp}`;}const bars=document.querySelectorAll('.bar i');if(bars[0])bars[0].style.width=Math.max(0,state.enemyHp)/state.enemyMaxHp*100+'%';if(bars[1])bars[1].style.width=state.hp/state.maxHp*100+'%';}
-function finishTurn(damage,message){state.enemyHp=Math.max(0,state.enemyHp-damage);state.turn++;playTone(260+damage*3,.16,'triangle');if(state.enemyHp===0){state.page='victory';state.hp=state.maxHp;state.mp=state.maxMp;render();return;}setMessage(message);renderBars();setTimeout(enemyTurn,650);}
+function finishTurn(damage,message){heroActionEnd=clock.getElapsedTime()+.46;state.enemyHp=Math.max(0,state.enemyHp-damage);state.turn++;playTone(260+damage*3,.16,'triangle');if(state.enemyHp===0){state.page='victory';state.hp=state.maxHp;state.mp=state.maxMp;render();return;}setMessage(message);renderBars();setTimeout(enemyTurn,650);}
 content.addEventListener('click',e=>{const b=e.target.closest('[data-action]');if(!b)return;const a=b.dataset.action;playTone(520,.07);
   if(a==='title'){state.page='title';render();}
   if(a==='about'){state.page='about';render();}
