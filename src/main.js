@@ -5,6 +5,7 @@ const canvas = document.querySelector('#world');
 const content = document.querySelector('#content');
 let scene, camera, renderer, clock, stars = [], motes = [], crystal;
 let heroActor, enemyActor, actorTime = 0, heroActionEnd = 0, enemyActionEnd = 0, combatLight;
+const activeEffects=[];
 let state = { page:'title', hp:120, maxHp:120, mp:48, maxMp:48, potions:3, turn:0, enemyHp:95, enemyMaxHp:95, summonReady:true };
 let audioContext;
 
@@ -87,9 +88,33 @@ function syncActors(){
   if(heroActor)heroActor.visible=visible;
   if(enemyActor)enemyActor.visible=visible;
 }
+function spawnCombatEffect(kind){
+  const atHero=kind==='heal';
+  const color=kind==='summon'?0xffdf91:kind==='magic'?0x75dcff:0x8ce9c4;
+  const group=new THREE.Group();
+  const material=new THREE.MeshBasicMaterial({color,transparent:true,opacity:.95,side:THREE.DoubleSide});
+  const ring=new THREE.Mesh(new THREE.TorusGeometry(kind==='summon'?1.35:.72,.045,8,48),material);
+  ring.rotation.x=Math.PI/2;group.add(ring);
+  const core=new THREE.Mesh(new THREE.SphereGeometry(kind==='summon'?.48:.25,12,10),new THREE.MeshBasicMaterial({color,transparent:true,opacity:.8}));
+  group.add(core);
+  group.position.set(atHero?-2.15:2.15,kind==='summon'?-.1:.05,atHero?1.3:-.55);
+  scene.add(group);activeEffects.push({group,material,core,life:0,duration:kind==='summon'?1.05:.62,kind});
+}
+function updateCombatEffects(delta){
+  for(let i=activeEffects.length-1;i>=0;i--){
+    const fx=activeEffects[i];fx.life+=delta;
+    const p=Math.min(1,fx.life/fx.duration);
+    const scale=fx.kind==='summon'?.7+p*2.2:.65+p*1.45;
+    fx.group.scale.setScalar(scale);
+    fx.group.position.y+=(fx.kind==='heal'?.012:.006);
+    fx.material.opacity=Math.max(0,1-p);
+    fx.core.material.opacity=Math.max(0,.8-p);
+    if(p>=1){scene.remove(fx.group);fx.group.traverse(o=>{if(o.geometry)o.geometry.dispose();if(o.material)o.material.dispose();});activeEffects.splice(i,1);}
+  }
+}
 function animate(){
   requestAnimationFrame(animate);
-  const t=clock.getElapsedTime();
+  const delta=Math.min(clock.getDelta(),.05);\n  const t=clock.elapsedTime;\n  updateCombatEffects(delta);
   if(crystal){crystal.rotation.y=t*.18;crystal.position.y=1.1+Math.sin(t*.7)*.16;}
   if(heroActor){const lunge=Math.max(0,1-Math.abs(t-(heroActionEnd-.22))/.22);heroActor.position.set(-2.15+lunge*.62,-1.05+Math.sin(t*1.7)*.035+lunge*.12,1.3);heroActor.rotation.set(0,Math.sin(t*.7)*.035,-lunge*.28);}
   if(enemyActor){const strike=Math.max(0,1-Math.abs(t-(enemyActionEnd-.2))/.2);enemyActor.position.set(2.15-strike*.42,-1.05+Math.sin(t*1.25+1)*.055+strike*.08,-.55);enemyActor.rotation.set(0,Math.sin(t*.55)*.08,strike*.2);}
@@ -141,9 +166,9 @@ content.addEventListener('click',e=>{const b=e.target.closest('[data-action]');i
   if(a==='battle'){state.enemyHp=state.enemyMaxHp;state.turn=0;state.page='battle';render();}
   if(a==='rest'){state.hp=state.maxHp;state.mp=state.maxMp;render();}
   if(a==='attack'&&state.page==='battle')finishTurn(18+Math.floor(Math.random()*9),'旅人の剣撃！ 敵にダメージを与えた。');
-  if(a==='magic'&&state.page==='battle'){if(state.mp<8){setMessage('MPが足りない！');return;}state.mp-=8;finishTurn(31+Math.floor(Math.random()*12),'星光魔法が敵を貫いた！');}
-  if(a==='summon'&&state.page==='battle'){if(state.mp<20||!state.summonReady){setMessage('召喚できない。MPを確認してください。');return;}state.mp-=20;state.summonReady=false;finishTurn(58,'召喚獣《天晶のルミナ》が降臨！ 光の奔流が敵を包む！');}
-  if(a==='potion'&&state.page==='battle'){if(!state.potions){setMessage('薬草を持っていない！');return;}state.potions--;state.hp=Math.min(state.maxHp,state.hp+45);setMessage('薬草を使った。HPが回復した。');renderBars();setTimeout(enemyTurn,650);}
+  if(a==='magic'&&state.page==='battle'){if(state.mp<8){setMessage('MPが足りない！');return;}state.mp-=8;spawnCombatEffect('magic');finishTurn(31+Math.floor(Math.random()*12),'星光魔法が敵を貫いた！');}
+  if(a==='summon'&&state.page==='battle'){if(state.mp<20||!state.summonReady){setMessage('召喚できない。MPを確認してください。');return;}state.mp-=20;state.summonReady=false;spawnCombatEffect('summon');finishTurn(58,'召喚獣《天晶のルミナ》が降臨！ 光の奔流が敵を包む！');}
+  if(a==='potion'&&state.page==='battle'){if(!state.potions){setMessage('薬草を持っていない！');return;}state.potions--;state.hp=Math.min(state.maxHp,state.hp+45);spawnCombatEffect('heal');setMessage('薬草を使った。HPが回復した。');renderBars();setTimeout(enemyTurn,650);}
   if(a==='continue'){state.summonReady=true;state.potions=Math.min(5,state.potions+1);state.page='field';render();}
 });
 initWorld();
