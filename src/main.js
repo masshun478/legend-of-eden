@@ -4,6 +4,7 @@ import './style.css';
 const canvas = document.querySelector('#world');
 const content = document.querySelector('#content');
 let scene, camera, renderer, clock, stars = [], motes = [], crystal;
+let heroActor, enemyActor, actorTime = 0;
 let state = { page:'title', hp:120, maxHp:120, mp:48, maxMp:48, potions:3, turn:0, enemyHp:95, enemyMaxHp:95, summonReady:true };
 let audioContext;
 
@@ -32,6 +33,10 @@ function initWorld(){
   gem.scale.set(.72,1.5,.72); crystal.add(gem);
   const halo = new THREE.Mesh(new THREE.TorusGeometry(1.65,.025,8,90),new THREE.MeshBasicMaterial({color:0xe5d29a})); halo.rotation.x=1.15; crystal.add(halo);
   scene.add(crystal);
+  heroActor=makeActor({bodyColor:0x35556d,accentColor:0xe5c27d});
+  heroActor.position.set(-2.15,-1.05,1.3);heroActor.scale.setScalar(1.05);scene.add(heroActor);
+  enemyActor=makeActor({bodyColor:0x253f4a,accentColor:0x69d9ec,beast:true});
+  enemyActor.position.set(2.15,-1.05,-.55);enemyActor.scale.setScalar(1.12);scene.add(enemyActor);
   for(let i=0;i<150;i++){
     const geo=new THREE.SphereGeometry(.018+Math.random()*.025,6,6);
     const mat=new THREE.MeshBasicMaterial({color:i%4===0?0xffd98e:0x8edcf0,transparent:true,opacity:.35+Math.random()*.55});
@@ -45,10 +50,48 @@ function initWorld(){
   clock=new THREE.Clock();
   animate();
 }
+function makeActor({bodyColor,accentColor,beast=false}){
+  const root=new THREE.Group();
+  const armor=new THREE.MeshStandardMaterial({color:bodyColor,metalness:.62,roughness:.34});
+  const accent=new THREE.MeshStandardMaterial({color:accentColor,metalness:.48,roughness:.3,emissive:accentColor,emissiveIntensity:.12});
+  const dark=new THREE.MeshStandardMaterial({color:0x18212c,metalness:.25,roughness:.72});
+  const skin=new THREE.MeshStandardMaterial({color:0xc99e7e,roughness:.8});
+  const part=(geo,mat,pos,scale)=>{const m=new THREE.Mesh(geo,mat);m.position.set(...pos);if(scale)m.scale.set(...scale);root.add(m);return m;};
+  if(!beast){
+    part(new THREE.CylinderGeometry(.27,.38,.78,8),armor,[0,.12,0]);
+    part(new THREE.SphereGeometry(.25,12,10),skin,[0,.68,0]);
+    part(new THREE.ConeGeometry(.29,.48,6),accent,[0,1.02,0]);
+    part(new THREE.BoxGeometry(.16,.5,.18),armor,[-.42,.13,0]);
+    part(new THREE.BoxGeometry(.16,.5,.18),armor,[.42,.13,0]);
+    part(new THREE.CylinderGeometry(.11,.13,.52,7),dark,[-.16,-.52,0]);
+    part(new THREE.CylinderGeometry(.11,.13,.52,7),dark,[.16,-.52,0]);
+    part(new THREE.BoxGeometry(.12,.48,.13),accent,[.48,-.03,.02]);
+    const blade=part(new THREE.ConeGeometry(.075,.95,5),new THREE.MeshStandardMaterial({color:0xbcecff,metalness:.8,roughness:.18,emissive:0x3d9ac8,emissiveIntensity:.55}),[.48,.62,.02]);
+    blade.rotation.z=-.12;
+  }else{
+    part(new THREE.SphereGeometry(.58,14,12),armor,[0,-.03,0],[1.2,.78,1.45]);
+    part(new THREE.SphereGeometry(.38,12,10),armor,[0,.48,-.58],[.9,.85,.85]);
+    part(new THREE.ConeGeometry(.2,.72,5),accent,[-.28,.92,-.76]);
+    part(new THREE.ConeGeometry(.2,.72,5),accent,[.28,.92,-.76]);
+    part(new THREE.SphereGeometry(.09,8,8),new THREE.MeshBasicMaterial({color:0x79eaff}),[-.18,.55,-.98]);
+    part(new THREE.SphereGeometry(.09,8,8),new THREE.MeshBasicMaterial({color:0x79eaff}),[.18,.55,-.98]);
+    for(const x of [-.38,.38])for(const z of [-.42,.48])part(new THREE.CylinderGeometry(.12,.16,.62,7),dark,[x,-.55,z]);
+    const aura=new THREE.Mesh(new THREE.SphereGeometry(1.02,16,12),new THREE.MeshBasicMaterial({color:0x42b9d8,transparent:true,opacity:.1,wireframe:true}));
+    aura.scale.set(1.35,1.05,1.5);aura.position.y=.1;root.add(aura);
+  }
+  return root;
+}
+function syncActors(){
+  const visible=state.page==='battle';
+  if(heroActor)heroActor.visible=visible;
+  if(enemyActor)enemyActor.visible=visible;
+}
 function animate(){
   requestAnimationFrame(animate);
   const t=clock.getElapsedTime();
   if(crystal){crystal.rotation.y=t*.18;crystal.position.y=1.1+Math.sin(t*.7)*.16;}
+  if(heroActor){heroActor.position.y=-1.05+Math.sin(t*1.7)*.035;heroActor.rotation.y=Math.sin(t*.7)*.035;}
+  if(enemyActor){enemyActor.position.y=-1.05+Math.sin(t*1.25+1)*.055;enemyActor.rotation.y=Math.sin(t*.55)*.08;}
   motes.forEach(p=>{p.position.y+=Math.sin(t*p.userData.speed+p.userData.phase)*.0018;p.position.x+=Math.sin(t*.18+p.userData.phase)*.001;});
   camera.position.x=Math.sin(t*.12)*.22;
   camera.lookAt(0,.4,-2.2);
@@ -76,6 +119,7 @@ function render(){
     <div class="eyebrow">ENCOUNTER · TURN ${state.turn+1}</div><h1 class="logo" style="font-size:32px">蒼影の守護獣</h1><p class="lead">結晶を守る魔獣が立ちはだかった！</p>
     <section class="panel"><span class="tag">ENEMY · CRYSTAL WARDEN</span><p>敵 HP　${Math.max(0,state.enemyHp)} / ${state.enemyMaxHp}</p><div class="bar"><i style="width:${Math.max(0,state.enemyHp)/state.enemyMaxHp*100}%"></i></div><p>旅人 HP　${state.hp} / ${state.maxHp}</p><div class="bar"><i style="width:${state.hp/state.maxHp*100}%"></i></div><div id="battle-message" class="message">行動を選択してください。</div><div class="battle-actions">${button('攻撃','attack',true)}${button('星光魔法 · MP 8','magic')}${button('召喚 · MP 20','summon')}${button('薬草を使う','potion')}</div></section>`;
   if(state.page==='victory') content.innerHTML=`<section class="panel"><div class="eyebrow">VICTORY</div><h1 class="logo" style="font-size:38px">勝利</h1><p>守護獣は光の粒となって消えた。結晶に新たな輝きが戻る。</p><div class="stats"><div class="stat">獲得経験値<b>120 EXP</b></div><div class="stat">報酬<b>星晶石 ×3</b></div><div class="stat">回復<b>全快</b></div></div>${button('探索を続ける','continue',true)}</section>`;
+  syncActors();
 }
 function setMessage(msg){const el=document.querySelector('#battle-message');if(el)el.textContent=msg;}
 function enemyTurn(){
