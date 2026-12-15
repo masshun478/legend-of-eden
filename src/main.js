@@ -6,7 +6,7 @@ const content = document.querySelector('#content');
 let scene, camera, renderer, clock, stars = [], motes = [], crystal;
 let heroActor, enemyActor, actorTime = 0, heroActionEnd = 0, enemyActionEnd = 0, combatLight;
 const activeEffects=[];
-let state = { page:'title', hp:120, maxHp:120, mp:48, maxMp:48, potions:3, turn:0, enemyHp:95, enemyMaxHp:95, summonReady:true };
+let state = { page:'title', level:1, exp:0, nextExp:100, gold:0, lastExp:0, lastGold:0, hp:120, maxHp:120, mp:48, maxMp:48, potions:3, turn:0, enemyHp:95, enemyMaxHp:95, summonReady:true };
 let audioContext;
 
 function initWorld(){
@@ -141,11 +141,11 @@ function render(){
   if(state.page==='field') content.innerHTML=`
     <div class="eyebrow">CHAPTER 01 · THE CRYSTAL SANCTUARY</div><h1 class="logo" style="font-size:34px">星降る聖域</h1>
     <p class="lead">世界樹の根元に、かすかな魔力の揺らぎを感じる。</p>
-    <section class="panel"><span class="tag">旅人 · LV. 1</span><div class="stats"><div class="stat">HP<b>${state.hp}/${state.maxHp}</b></div><div class="stat">MP<b>${state.mp}/${state.maxMp}</b></div><div class="stat">所持品<b>薬草 ${state.potions}</b></div></div><p>青白い結晶の向こうから、魔物の気配が近づいてくる。</p><div class="actions">${button('周囲を探索する','battle',true)}${button('休息する','rest')}${button('タイトル画面へ','title')}</div></section>`;
+    <section class="panel"><span class="tag">旅人 · LV. ${state.level}</span><div class="stats"><div class="stat">HP<b>${state.hp}/${state.maxHp}</b></div><div class="stat">MP<b>${state.mp}/${state.maxMp}</b></div><div class="stat">所持品<b>薬草 ${state.potions}</b></div><div class="stat">経験値<b>${state.exp}/${state.nextExp}</b></div><div class="stat">所持金<b>${state.gold} G</b></div></div><p>青白い結晶の向こうから、魔物の気配が近づいてくる。</p><div class="actions">${button('周囲を探索する','battle',true)}${button('休息する','rest')}${button('タイトル画面へ','title')}</div></section>`;
   if(state.page==='battle') content.innerHTML=`
     <div class="eyebrow">ENCOUNTER · TURN ${state.turn+1}</div><h1 class="logo" style="font-size:32px">蒼影の守護獣</h1><p class="lead">結晶を守る魔獣が立ちはだかった！</p>
     <section class="panel"><span class="tag">ENEMY · CRYSTAL WARDEN</span><p>敵 HP　${Math.max(0,state.enemyHp)} / ${state.enemyMaxHp}</p><div class="bar"><i style="width:${Math.max(0,state.enemyHp)/state.enemyMaxHp*100}%"></i></div><p>旅人 HP　${state.hp} / ${state.maxHp}</p><div class="bar"><i style="width:${state.hp/state.maxHp*100}%"></i></div><div id="battle-message" class="message">行動を選択してください。</div><div class="battle-actions">${button('攻撃','attack',true)}${button('星光魔法 · MP 8','magic')}${button('召喚 · MP 20','summon')}${button('薬草を使う','potion')}</div></section>`;
-  if(state.page==='victory') content.innerHTML=`<section class="panel"><div class="eyebrow">VICTORY</div><h1 class="logo" style="font-size:38px">勝利</h1><p>守護獣は光の粒となって消えた。結晶に新たな輝きが戻る。</p><div class="stats"><div class="stat">獲得経験値<b>120 EXP</b></div><div class="stat">報酬<b>星晶石 ×3</b></div><div class="stat">回復<b>全快</b></div></div>${button('探索を続ける','continue',true)}</section>`;
+  if(state.page==='victory') content.innerHTML=`<section class="panel"><div class="eyebrow">VICTORY</div><h1 class="logo" style="font-size:38px">勝利</h1><p>守護獣は光の粒となって消えた。結晶に新たな輝きが戻る。</p><div class="stats"><div class="stat">獲得経験値<b>${state.lastExp} EXP</b></div><div class="stat">獲得ゴールド<b>${state.lastGold} G</b></div><div class="stat">回復<b>全快</b></div></div>${button('探索を続ける','continue',true)}</section>`;
   syncActors();
 }
 function setMessage(msg){const el=document.querySelector('#battle-message');if(el)el.textContent=msg;}
@@ -158,7 +158,7 @@ function enemyTurn(){
   renderBars();
 }
 function renderBars(){const p=document.querySelectorAll('.panel p');if(p.length>1){p[0].textContent=`敵 HP　${Math.max(0,state.enemyHp)} / ${state.enemyMaxHp}`;p[1].textContent=`旅人 HP　${state.hp} / ${state.maxHp}`;}const bars=document.querySelectorAll('.bar i');if(bars[0])bars[0].style.width=Math.max(0,state.enemyHp)/state.enemyMaxHp*100+'%';if(bars[1])bars[1].style.width=state.hp/state.maxHp*100+'%';}
-function finishTurn(damage,message){heroActionEnd=clock.getElapsedTime()+.46;state.enemyHp=Math.max(0,state.enemyHp-damage);state.turn++;playTone(260+damage*3,.16,'triangle');if(state.enemyHp===0){state.page='victory';state.hp=state.maxHp;state.mp=state.maxMp;render();return;}setMessage(message);renderBars();setTimeout(enemyTurn,650);}
+function finishTurn(damage,message){heroActionEnd=clock.getElapsedTime()+.46;state.enemyHp=Math.max(0,state.enemyHp-damage);state.turn++;playTone(260+damage*3,.16,'triangle');if(state.enemyHp===0){state.lastExp=120+state.level*8;state.lastGold=35+state.level*5;state.exp+=state.lastExp;state.gold+=state.lastGold;while(state.exp>=state.nextExp){state.exp-=state.nextExp;state.level++;state.nextExp=Math.floor(state.nextExp*1.35);state.maxHp+=18;state.maxMp+=6;}state.page='victory';state.hp=state.maxHp;state.mp=state.maxMp;render();return;}setMessage(message);renderBars();setTimeout(enemyTurn,650);}
 content.addEventListener('click',e=>{const b=e.target.closest('[data-action]');if(!b)return;const a=b.dataset.action;playTone(520,.07);
   if(a==='title'){state.page='title';render();}
   if(a==='about'){state.page='about';render();}
